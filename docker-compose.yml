@@ -1,0 +1,75 @@
+# ============================================
+# Docker Compose — Full Monitoring Stack
+# ============================================
+# Services:
+#   1. api        — FastAPI fact verification (port 8000)
+#   2. prometheus — Metrics scraper (port 9090)
+#   3. grafana    — Dashboard visualization (port 3000)
+#
+# Usage:
+#   docker-compose up -d          # Start all services
+#   docker-compose logs -f api    # View API logs
+#   docker-compose down           # Stop everything
+# ============================================
+
+version: "3.8"
+
+services:
+
+  # === Fact Verification API ===
+  api:
+    build: .
+    container_name: fact-verification-api
+    ports:
+      - "8000:8000"
+    environment:
+      - MLFLOW_TRACKING_URI=mlruns
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./mlruns:/app/mlruns
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # === Prometheus (Metrics Collection) ===
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: fact-verification-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  # === Grafana (Dashboards) ===
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: fact-verification-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=factcheck123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus_data:
+  grafana_data:

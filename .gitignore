@@ -1,0 +1,58 @@
+# Byte-compiled
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Data files (managed by DVC)
+data/raw/
+data/processed/
+data/indices/*.bin
+data/indices/*.pkl
+*.faiss
+
+# Large model binaries (keep configs/tokenizers, exclude weights)
+*.safetensors
+*.pt
+*.bin
+*.onnx
+*.arrow
+
+# MLflow
+mlruns/
+mlflow.db
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+docker/data/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Distribution
+dist/
+build/
+*.egg-info/
+
+# Metrics output (regenerated)
+metrics/
+
+# Pytest cache
+.pytest_cache/

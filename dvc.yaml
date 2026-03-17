@@ -1,0 +1,47 @@
+# DVC Pipeline Configuration
+# ==========================
+# Defines the data processing and model training pipeline.
+#
+# Usage:
+#   dvc repro              # Run the full pipeline
+#   dvc repro evaluate     # Run just evaluation
+#   dvc dag                # Visualize the pipeline DAG
+#   dvc metrics show       # Show latest metrics
+
+stages:
+  download_data:
+    cmd: python scripts/download_all.py
+    deps:
+      - scripts/download_all.py
+    outs:
+      - data/processed/fever_train.json:
+          cache: true
+      - data/processed/hover_train.json:
+          cache: true
+      - data/processed/vitaminc_train.json:
+          cache: true
+
+  preprocess:
+    cmd: python scripts/preprocess_data.py
+    deps:
+      - scripts/preprocess_data.py
+      - data/processed/fever_train.json
+      - data/processed/vitaminc_train.json
+    outs:
+      - data/processed/nli_train_combined.json:
+          cache: true
+      - data/processed/nli_val_combined.json:
+          cache: true
+
+  evaluate:
+    cmd: python scripts/evaluate.py --max_samples 2000
+    deps:
+      - scripts/evaluate.py
+      - src/verification/nli_verifier.py
+      - data/processed/nli_val_combined.json
+    metrics:
+      - metrics/evaluation_results.json:
+          cache: false
+    plots:
+      - metrics/confusion_matrix.json:
+          cache: false

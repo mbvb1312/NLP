@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FactChain — Multi-Hop Fact Verification</title>
+    <meta name="description"
+        content="Retrieval-augmented fact verification with multi-hop evidence chains. Verify any claim with explainable AI reasoning.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <style>
+        /* ========== CSS RESET + DESIGN TOKENS ========== */
+        *,
+        *::before,
+        *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            /* Dark palette */
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.7);
+            --bg-glass: rgba(255, 255, 255, 0.04);
+            --bg-glass-hover: rgba(255, 255, 255, 0.08);
+
+            /* Accent colors */
+            --accent-blue: #3b82f6;
+            --accent-purple: #8b5cf6;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-amber: #f59e0b;
+            --accent-pink: #ec4899;
+
+            /* Gradients */
+            --gradient-hero: linear-gradient(135deg, #3b82f6, #8b5cf6, #ec4899);
+            --gradient-supports: linear-gradient(135deg, #10b981, #06b6d4);
+            --gradient-refutes: linear-gradient(135deg, #ef4444, #ec4899);
+            --gradient-nei: linear-gradient(135deg, #f59e0b, #f97316);
+            --gradient-card: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(139, 92, 246, 0.05));
+
+            /* Text */
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+
+            /* Borders */
+            --border-subtle: rgba(255, 255, 255, 0.06);
+            --border-accent: rgba(59, 130, 246, 0.3);
+
+            /* Shadows */
+            --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.4);
+            --shadow-glow-blue: 0 0 40px rgba(59, 130, 246, 0.2);
+            --shadow-glow-green: 0 0 40px rgba(16, 185, 129, 0.2);
+            --shadow-glow-red: 0 0 40px rgba(239, 68, 68, 0.2);
+
+            /* Typography */
+            --font-sans: 'Inter', -apple-system, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+            /* Spacing */
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-xl: 24px;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* ========== ANIMATED BACKGROUND ========== */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            background-image:
+                radial-gradient(circle at 20% 30%, rgba(59, 130, 246, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(139, 92, 246, 0.06) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.04) 0%, transparent 60%);
+            z-index: 0;
+        }
+
+        .bg-grid::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+
+        /* ========== LAYOUT ========== */
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 0 24px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ========== HEADER ========== */
+        header {
+            padding: 48px 0 32px;
+            text-align: center;
+        }
+
+        .logo-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .logo-badge .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            100% {
+                opacity: 1;
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+            }
+
+            50% {
+                opacity: 0.7;
+                box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+            }
+        }
+
+        h1 {
+            font-size: clamp(2rem, 5vw, 3.2rem);
+            font-weight: 800;
+            background: var(--gradient-hero);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            line-height: 1.1;
+            margin-bottom: 12px;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1.05rem;
+            font-weight: 400;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* ========== SEARCH BOX ========== */
+        .search-section {
+            margin-bottom: 32px;
+        }
+
+        .search-box {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+            padding: 24px;
+            box-shadow: var(--shadow-lg);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .search-box:focus-within {
+            border-color: var(--border-accent);
+            box-shadow: var(--shadow-lg), var(--shadow-glow-blue);
+        }
+
+        .input-row {
+            display: flex;
+            gap: 12px;
+            align-items: stretch;
+        }
+
+        .claim-input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 14px 18px;
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 15px;
+            outline: none;
+            transition: all 0.3s ease;
+            resize: none;
+            min-height: 52px;
+            max-height: 120px;
+        }
+
+        .claim-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .claim-input:focus {
+            border-color: var(--accent-blue);
+            background: rgba(59, 130, 246, 0.05);
+        }
+
+        .verify-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 28px;
+            background: var(--gradient-hero);
+            border: none;
+            border-radius: var(--radius-md);
+            color: white;
+            font-family: var(--font-sans);
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .verify-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .verify-btn:hover::before {
+            opacity: 1;
+        }
+
+        .verify-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 30px rgba(59, 130, 246, 0.3);
+        }
+
+        .verify-btn:active {
+            transform: translateY(0);
+        }
+
+        .verify-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .verify-btn .icon {
+            font-size: 18px;
+        }
+
+        /* Example claims */
+        .examples {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .example-chip {
+            padding: 6px 14px;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: 100px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .example-chip:hover {
+            background: var(--bg-glass-hover);
+            border-color: var(--border-accent);
+            color: var(--text-primary);
+        }
+
+        /* ========== LOADING STATE ========== */
+        .loading-overlay {
+            display: none;
+            text-align: center;
+            padding: 60px 20px;
+        }
+
+        .loading-overlay.active {
+            display: block;
+        }
+
+        .loader-ring {
+            width: 56px;
+            height: 56px;
+            border: 3px solid var(--border-subtle);
+            border-top-color: var(--accent-blue);
+            border-right-color: var(--accent-purple);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            color: var(--text-secondary);
+            font-size: 15px;
+        }
+
+        .loading-steps {
+            margin-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .loading-step {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-muted);
+            transition: color 0.3s ease;
+        }
+
+        .loading-step.active {
+            color: var(--accent-cyan);
+        }
+
+        .loading-step.done {
+            color: var(--accent-green);
+        }
+
+        .loading-step .step-icon {
+            width: 18px;
+            text-align: center;
+        }
+
+        /* ========== RESULTS SECTION ========== */
+        .results-section {
+            display: none;
+            animation: fadeSlideUp 0.5s ease;
+        }
+
+        .results-section.active {
+            display: block;
+        }
+
+        @keyframes fadeSlideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Verdict banner */
+        .verdict-banner {
+            border-radius: var(--radius-xl);
+            padding: 32px;
+            margin-bottom: 24px;
+            border: 1px solid var(--border-subtle);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .verdict-banner::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            opacity: 0.12;
+            z-index: 0;
+        }
+
+        .verdict-banner.supports {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.06));
+            border-color: rgba(16, 185, 129, 0.2);
+        }
+
+        .verdict-banner.refutes {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(236, 72, 153, 0.06));
+            border-color: rgba(239, 68, 68, 0.2);
+        }
+
+        .verdict-banner.nei {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(249, 115, 22, 0.06));
+            border-color: rgba(245, 158, 11, 0.2);
+        }
+
+        .verdict-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            position: relative;
+            z-index: 1;
+            flex-wrap: wrap;
+        }
+
+        .verdict-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex: 1;
+        }
+
+        .verdict-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            flex-shrink: 0;
+        }
+
+        .supports .verdict-icon {
+            background: rgba(16, 185, 129, 0.2);
+        }
+
+        .refutes .verdict-icon {
+            background: rgba(239, 68, 68, 0.2);
+        }
+
+        .nei .verdict-icon {
+            background: rgba(245, 158, 11, 0.2);
+        }
+
+        .verdict-label {
+            font-weight: 700;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 2px;
+        }
+
+        .supports .verdict-label {
+            color: var(--accent-green);
+        }
+
+        .refutes .verdict-label {
+            color: var(--accent-red);
+        }
+
+        .nei .verdict-label {
+            color: var(--accent-amber);
+        }
+
+        .verdict-text {
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        .supports .verdict-text {
+            color: #34d399;
+        }
+
+        .refutes .verdict-text {
+            color: #f87171;
+        }
+
+        .nei .verdict-text {
+            color: #fbbf24;
+        }
+
+        /* Confidence gauge */
+        .confidence-gauge {
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .gauge-circle {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .gauge-circle svg {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            transform: rotate(-90deg);
+        }
+
+        .gauge-circle .track {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.08);
+            stroke-width: 4;
+        }
+
+        .gauge-circle .progress {
+            fill: none;
+            stroke-width: 4;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s ease;
+        }
+
+        .gauge-value {
+            font-size: 18px;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            z-index: 1;
+        }
+
+        .gauge-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Claim echo */
+        .explanation-section {
+            margin-top: 2rem;
+        }
+
+        .explanation-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .explanation-text {
+            color: var(--text-secondary);
+            white-space: pre-wrap;
+            font-size: 0.92rem;
+            line-height: 1.7;
+        }
+
+        /* Sub-claim analysis */
+        .subclaim-section {
+            margin-top: 2rem;
+        }
+
+        .subclaim-card {
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .subclaim-text {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            flex: 1;
+        }
+
+        .subclaim-verdict {
+            font-weight: 600;
+            font-size: 0.85rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .subclaim-verdict.supports {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+
+        .subclaim-verdict.refutes {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        .subclaim-verdict.nei {
+            background: rgba(245, 158, 11, 0.2);
+            color: #f59e0b;
+        }
+
+        .normalized-claim {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            border-radius: 8px;
+            padding: 8px 14px;
+            margin-top: 6px;
+            font-size: 0.85rem;
+            color: #a5b4fc;
+        }
+
+        .claim-echo strong {
+            color: var(--text-primary);
+        }
+
+        /* ========== EVIDENCE CHAIN VISUALIZATION ========== */
+        .chain-section {
+            margin-bottom: 24px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .section-header h2 {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .section-header .badge {
+            padding: 3px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 100px;
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--accent-blue);
+        }
+
+        /* Chain flow */
+        .chain-flow {
+            position: relative;
+            padding-left: 32px;
+        }
+
+        .chain-flow::before {
+            content: '';
+            position: absolute;
+            left: 15px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: linear-gradient(to bottom, var(--accent-blue), var(--accent-purple), var(--accent-cyan));
+            border-radius: 2px;
+        }
+
+        .chain-node {
+            position: relative;
+            margin-bottom: 16px;
+            animation: fadeSlideUp 0.4s ease backwards;
+        }
+
+        .chain-node:nth-child(2) {
+            animation-delay: 0.1s;
+        }
+
+        .chain-node:nth-child(3) {
+            animation-delay: 0.2s;
+        }
+
+        .chain-node:nth-child(4) {
+            animation-delay: 0.3s;
+        }
+
+        .chain-node:nth-child(5) {
+            animation-delay: 0.4s;
+        }
+
+        .chain-node::before {
+            content: '';
+            position: absolute;
+            left: -25px;
+            top: 20px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--bg-primary);
+            border: 3px solid var(--accent-blue);
+            z-index: 1;
+        }
+
+        .chain-node.node-start::before {
+            border-color: var(--accent-cyan);
+            background: var(--accent-cyan);
+        }
+
+        .chain-node.node-end::before {
+            border-color: var(--accent-purple);
+            background: var(--accent-purple);
+        }
+
+        .chain-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .chain-card:hover {
+            border-color: var(--border-accent);
+            background: var(--bg-glass-hover);
+        }
+
+        .chain-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .hop-badge {
+            padding: 3px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 100px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .hop-badge.claim-badge {
+            background: rgba(6, 182, 212, 0.15);
+            color: var(--accent-cyan);
+        }
+
+        .hop-badge.evidence-badge {
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--accent-blue);
+        }
+
+        .hop-badge.verdict-badge {
+            background: rgba(139, 92, 246, 0.15);
+            color: var(--accent-purple);
+        }
+
+        .score-tag {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2px 8px;
+            border-radius: 6px;
+        }
+
+        .chain-card-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        .chain-card-meta {
+            margin-top: 10px;
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .meta-item .meta-icon {
+            font-size: 14px;
+        }
+
+        /* ========== PROBABILITY BARS ========== */
+        .probs-section {
+            margin-bottom: 24px;
+        }
+
+        .prob-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+        }
+
+        .prob-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .prob-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .prob-label {
+            width: 130px;
+            font-size: 13px;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+
+        .prob-bar-track {
+            flex: 1;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .prob-bar-fill {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 1s ease;
+        }
+
+        .prob-bar-fill.supports-bar {
+            background: var(--gradient-supports);
+        }
+
+        .prob-bar-fill.refutes-bar {
+            background: var(--gradient-refutes);
+        }
+
+        .prob-bar-fill.nei-bar {
+            background: var(--gradient-nei);
+        }
+
+        .prob-value {
+            width: 50px;
+            text-align: right;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        /* ========== EXPLANATION ========== */
+        .explanation-section {
+            margin-bottom: 24px;
+        }
+
+        .explanation-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+        }
+
+        .explanation-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        /* ========== STATS BAR ========== */
+        .stats-bar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+        }
+
+        .stat-chip {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .stat-chip .stat-val {
+            font-family: var(--font-mono);
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        /* ========== ERROR STATE ========== */
+        .error-card {
+            display: none;
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            margin-bottom: 24px;
+            animation: fadeSlideUp 0.3s ease;
+        }
+
+        .error-card.active {
+            display: block;
+        }
+
+        .error-card h3 {
+            color: var(--accent-red);
+            font-size: 16px;
+            margin-bottom: 8px;
+        }
+
+        .error-card p {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        /* ========== FOOTER ========== */
+        footer {
+            text-align: center;
+            padding: 40px 0;
+            color: var(--text-muted);
+            font-size: 13px;
+            border-top: 1px solid var(--border-subtle);
+            margin-top: 40px;
+        }
+
+        footer a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* ========== HOW IT WORKS PIPELINE ========== */
+        .pipeline-section {
+            margin-bottom: 32px;
+        }
+
+        .pipeline-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 20px;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: 100px;
+            color: var(--text-secondary);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 0 auto 20px;
+            width: fit-content;
+        }
+
+        .pipeline-toggle:hover {
+            background: var(--bg-glass-hover);
+            border-color: var(--border-accent);
+            color: var(--text-primary);
+        }
+
+        .pipeline-flow {
+            display: none;
+            gap: 0;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+        }
+
+        .pipeline-flow.active {
+            display: flex;
+        }
+
+        .pipeline-step {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 20px;
+            background: var(--bg-glass);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            width: 100%;
+            max-width: 500px;
+            transition: all 0.3s ease;
+            animation: fadeSlideUp 0.4s ease backwards;
+        }
+
+        .pipeline-step:hover {
+            border-color: var(--border-accent);
+            background: var(--bg-glass-hover);
+            transform: translateX(4px);
+        }
+
+        .pipeline-step .step-num {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .pipeline-step:nth-child(odd) .step-num {
+            background: rgba(59, 130, 246, 0.2);
+            color: var(--accent-blue);
+        }
+
+        .pipeline-step:nth-child(even) .step-num {
+            background: rgba(139, 92, 246, 0.2);
+            color: var(--accent-purple);
+        }
+
+        .pipeline-step .step-info h3 {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 2px;
+        }
+
+        .pipeline-step .step-info p {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .pipeline-arrow {
+            font-size: 18px;
+            color: var(--text-muted);
+            padding: 4px 0;
+        }
+
+        /* ========== HOP GRAPH VISUALIZATION ========== */
+        .hop-graph-section {
+            display: none;
+            margin-top: 24px;
+            padding: 24px;
+            background: var(--bg-card);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-xl);
+        }
+
+        .hop-graph-section.active {
+            display: block;
+        }
+
+        .hop-graph-canvas {
+            position: relative;
+            width: 100%;
+            min-height: 200px;
+            margin-top: 12px;
+        }
+
+        .hop-graph-canvas svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .hop-node-vis {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 12px;
+        }
+
+        .hop-node-card {
+            padding: 10px 16px;
+            background: rgba(59, 130, 246, 0.08);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            color: var(--text-secondary);
+            text-align: center;
+            min-width: 120px;
+            transition: all 0.3s ease;
+        }
+
+        .hop-node-card:hover {
+            background: rgba(59, 130, 246, 0.15);
+            border-color: var(--accent-blue);
+            transform: translateY(-2px);
+        }
+
+        .hop-node-card .hop-n {
+            font-weight: 700;
+            color: var(--accent-blue);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .hop-node-card .hop-entity {
+            font-weight: 600;
+            color: var(--text-primary);
+            margin: 4px 0;
+        }
+
+        .hop-node-card .hop-bridge {
+            font-size: 11px;
+            color: var(--accent-purple);
+        }
+
+        .hop-arrow {
+            display: flex;
+            align-items: center;
+            font-size: 20px;
+            color: var(--accent-cyan);
+            padding: 0 4px;
+        }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 640px) {
+            .input-row {
+                flex-direction: column;
+            }
+
+            .verify-btn {
+                justify-content: center;
+            }
+
+            .verdict-top {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .verdict-left {
+                flex-direction: column;
+            }
+
+            .prob-label {
+                width: 100px;
+            }
+
+            .examples {
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="bg-grid"></div>
+
+    <div class="container">
+
+        <!-- ===== HEADER ===== -->
+        <header>
+            <div class="logo-badge">
+                <span class="dot"></span>
+                NLP34 · Multi-Hop Fact Verification
+            </div>
+            <h1>FactChain</h1>
+            <p class="subtitle">Verify any claim against real-time Wikipedia evidence with multi-hop reasoning and
+                explainable AI verdicts.</p>
+        </header>
+
+        <!-- ===== HOW IT WORKS ===== -->
+        <section class="pipeline-section">
+            <div class="pipeline-toggle" id="pipelineToggle" onclick="togglePipeline()">
+                🧠 How It Works — View Architecture Pipeline ▾
+            </div>
+            <div class="pipeline-flow" id="pipelineFlow">
+                <div class="pipeline-step" style="animation-delay: 0s">
+                    <div class="step-num">1</div>
+                    <div class="step-info">
+                        <h3>📝 Claim Input & Normalization</h3>
+                        <p>Receive claim, fix typos using Wikipedia search suggestions</p>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">↓</div>
+                <div class="pipeline-step" style="animation-delay: 0.05s">
+                    <div class="step-num">2</div>
+                    <div class="step-info">
+                        <h3>🔎 Multi-Angle Query Decomposition</h3>
+                        <p>Decompose claim into subject/predicate/object, generate 3-5 search queries</p>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">↓</div>
+                <div class="pipeline-step" style="animation-delay: 0.1s">
+                    <div class="step-num">3</div>
+                    <div class="step-info">
+                        <h3>🌐 Multi-Hop Evidence Retrieval</h3>
+                        <p>Hop 1: direct search → Hop 2: bridge entities → Hop 3: verification angles</p>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">↓</div>
+                <div class="pipeline-step" style="animation-delay: 0.15s">
+                    <div class="step-num">4</div>
+                    <div class="step-info">
+                        <h3>🧬 Evidence Synthesis & Cross-Referencing</h3>
+                        <p>Extract relevant sentences, cross-reference entities across documents</p>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">↓</div>
+                <div class="pipeline-step" style="animation-delay: 0.2s">
+                    <div class="step-num">5</div>
+                    <div class="step-info">
+                        <h3>🧩 Sub-Claim Decomposition</h3>
+                        <p>Break complex claims into simpler verifiable sub-claims</p>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">↓</div>
+                <div class="pipeline-step" style="animation-delay: 0.25s">
+                    <div class="step-num">6</div>
+                    <div class="step-info">
+                        <h3>⚖️ NLI Verification + Weighted Voting</h3>
+                        <p>Synthesized (50%) + Sub-claims (30%) + Individual (20%) → Final Verdict</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== SEARCH ===== -->
+        <section class="search-section">
+            <div class="search-box" id="searchBox">
+                <div class="input-row">
+                    <textarea class="claim-input" id="claimInput" placeholder="Enter a factual claim to verify…"
+                        rows="1" aria-label="Claim input"></textarea>
+                    <button class="verify-btn" id="verifyBtn" onclick="verifyClaim()">
+                        <span class="icon">🔍</span>
+                        Verify
+                    </button>
+                </div>
+                <div class="examples">
+                    <span class="example-chip" onclick="setExample(this)">The Eiffel Tower is in Berlin</span>
+                    <span class="example-chip" onclick="setExample(this)">Albert Einstein won the Nobel Prize for
+                        relativity</span>
+                    <span class="example-chip" onclick="setExample(this)">Python was created by Guido van Rossum</span>
+                    <span class="example-chip" onclick="setExample(this)">The Moon has no atmosphere</span>
+                    <span class="example-chip" onclick="setExample(this)">James Cameron directed Avatar</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== LOADING ===== -->
+        <div class="loading-overlay" id="loadingOverlay">
+            <div class="loader-ring"></div>
+            <div class="loading-text">Verifying your claim…</div>
+            <div class="loading-steps">
+                <div class="loading-step active" id="step1">
+                    <span class="step-icon">🔎</span> Searching Wikipedia for evidence
+                </div>
+                <div class="loading-step" id="step2">
+                    <span class="step-icon">🔗</span> Building multi-hop evidence chain
+                </div>
+                <div class="loading-step" id="step3">
+                    <span class="step-icon">🧠</span> Running NLI verification model
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== ERROR ===== -->
+        <div class="error-card" id="errorCard">
+            <h3>⚠️ Verification Error</h3>
+            <p id="errorMsg">Something went wrong.</p>
+        </div>
+
+        <!-- ===== RESULTS ===== -->
+        <div class="results-section" id="resultsSection">
+
+            <!-- Verdict Banner -->
+            <div class="verdict-banner" id="verdictBanner">
+                <div class="verdict-top">
+                    <div class="verdict-left">
+                        <div class="verdict-icon" id="verdictIcon"></div>
+                        <div>
+                            <div class="verdict-label" id="verdictLabel">VERDICT</div>
+                            <div class="verdict-text" id="verdictText">SUPPORTS</div>
+                        </div>
+                    </div>
+                    <div class="confidence-gauge">
+                        <div class="gauge-circle">
+                            <svg viewBox="0 0 80 80">
+                                <circle class="track" cx="40" cy="40" r="34" />
+                                <circle class="progress" id="gaugeProgress" cx="40" cy="40" r="34"
+                                    stroke-dasharray="213.6" stroke-dashoffset="213.6" />
+                            </svg>
+                            <span class="gauge-value" id="gaugeValue">0%</span>
+                        </div>
+                        <div class="gauge-label">Confidence</div>
+                    </div>
+                </div>
+                <div class="claim-echo" id="claimEcho"></div>
+            </div>
+
+            <!-- Stats -->
+            <div class="stats-bar" id="statsBar"></div>
+
+            <!-- Evidence Chain -->
+            <section class="chain-section">
+                <div class="section-header">
+                    <h2>📎 Evidence Chain</h2>
+                    <span class="badge" id="chainLenBadge">0 hops</span>
+                </div>
+                <div class="chain-flow" id="chainFlow"></div>
+            </section>
+
+            <!-- Hop Interconnection Graph -->
+            <div class="hop-graph-section" id="hopGraphSection">
+                <div class="section-header">
+                    <h2>🔗 Hop Interconnection Graph</h2>
+                    <span class="badge" id="hopGraphBadge">entity bridging</span>
+                </div>
+                <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 12px;">Shows how evidence hops are
+                    connected through bridge entities discovered during multi-hop retrieval.</p>
+                <div class="hop-node-vis" id="hopNodeVis"></div>
+            </div>
+
+            <!-- Probabilities -->
+            <section class="probs-section">
+                <div class="section-header">
+                    <h2>📊 Probability Distribution</h2>
+                </div>
+                <div class="prob-card" id="probCard"></div>
+            </section>
+
+            <!-- Sub-claim Analysis -->
+            <section class="subclaim-section" id="subclaimSection" style="display:none">
+                <div class="section-header">
+                    <h2>🧩 Sub-claim Analysis</h2>
+                </div>
+                <div id="subclaimList"></div>
+            </section>
+
+            <!-- Explanation -->
+            <section class="explanation-section">
+                <div class="section-header">
+                    <h2>💡 Explanation</h2>
+                </div>
+                <div class="explanation-card">
+                    <div class="explanation-text" id="explanationText"></div>
+                </div>
+            </section>
+
+        </div>
+
+        <footer>
+            NLP34 — Retrieval-Augmented Fact Verification &nbsp;|&nbsp;
+            <a href="/docs" target="_blank">API Docs</a> &nbsp;|&nbsp;
+            <a href="/health" target="_blank">Health Check</a>
+        </footer>
+
+    </div>
+
+    <script>
+        // ===== Pipeline toggle =====
+        function togglePipeline() {
+            const flow = document.getElementById('pipelineFlow');
+            const toggle = document.getElementById('pipelineToggle');
+            flow.classList.toggle('active');
+            toggle.textContent = flow.classList.contains('active')
+                ? '🧠 How It Works — Hide Architecture Pipeline ▴'
+                : '🧠 How It Works — View Architecture Pipeline ▾';
+        }
+
+        // ===== Config =====
+        const API_BASE = window.location.origin;
+
+        // ===== DOM refs =====
+        const claimInput = document.getElementById('claimInput');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const errorCard = document.getElementById('errorCard');
+        const errorMsg = document.getElementById('errorMsg');
+        const resultsSection = document.getElementById('resultsSection');
+
+        // Auto-resize textarea
+        claimInput.addEventListener('input', function () {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+        });
+
+        // Enter to submit
+        claimInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                verifyClaim();
+            }
+        });
+
+        function setExample(el) {
+            claimInput.value = el.textContent;
+            claimInput.style.height = 'auto';
+            claimInput.style.height = Math.min(claimInput.scrollHeight, 120) + 'px';
+        }
+
+        // ===== Loading animation steps =====
+        function animateLoadingSteps() {
+            const steps = ['step1', 'step2', 'step3'];
+            let index = 0;
+
+            function advanceStep() {
+                if (index > 0) {
+                    document.getElementById(steps[index - 1]).classList.remove('active');
+                    document.getElementById(steps[index - 1]).classList.add('done');
+                    const doneIcon = document.getElementById(steps[index - 1]).querySelector('.step-icon');
+                    doneIcon.textContent = '✅';
+                }
+                if (index < steps.length) {
+                    document.getElementById(steps[index]).classList.add('active');
+                    index++;
+                }
+            }
+
+            advanceStep();
+            const interval = setInterval(() => {
+                advanceStep();
+                if (index >= steps.length) clearInterval(interval);
+            }, 2500);
+
+            return () => clearInterval(interval);
+        }
+
+        // ===== Main verify =====
+        async function verifyClaim() {
+            const claim = claimInput.value.trim();
+            if (!claim || claim.length < 5) {
+                claimInput.focus();
+                return;
+            }
+
+            // Reset states
+            resultsSection.classList.remove('active');
+            errorCard.classList.remove('active');
+            loadingOverlay.classList.add('active');
+            verifyBtn.disabled = true;
+
+            // Reset loading steps
+            ['step1', 'step2', 'step3'].forEach(id => {
+                const el = document.getElementById(id);
+                el.classList.remove('active', 'done');
+                const icons = ['🔎', '🔗', '🧠'];
+                el.querySelector('.step-icon').textContent = icons[parseInt(id.replace('step', '')) - 1];
+            });
+
+            const stopAnimation = animateLoadingSteps();
+
+            try {
+                const response = await fetch(`${API_BASE}/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ claim: claim })
+                });
+
+                if (!response.ok) {
+                    const err = await response.json().catch(() => ({}));
+                    throw new Error(err.detail || `Server error (${response.status})`);
+                }
+
+                const data = await response.json();
+                stopAnimation();
+                loadingOverlay.classList.remove('active');
+                renderResults(data);
+
+            } catch (err) {
+                stopAnimation();
+                loadingOverlay.classList.remove('active');
+                errorMsg.textContent = err.message || 'Could not connect to the API. Make sure the server is running.';
+                errorCard.classList.add('active');
+            } finally {
+                verifyBtn.disabled = false;
+            }
+        }
+
+        // ===== Render results =====
+        function renderResults(data) {
+            const verdict = data.verdict;
+            const confidence = data.confidence;
+            const probs = data.probabilities || {};
+            const chain = data.evidence_chain || {};
+            const explanation = data.explanation || '';
+            const processingTime = data.processing_time_ms || 0;
+            const chainNodes = chain.evidence_chain || [];
+            const chainLength = chain.chain_length || 0;
+
+            // --- Verdict banner ---
+            const banner = document.getElementById('verdictBanner');
+            banner.className = 'verdict-banner ' + getVerdictClass(verdict);
+
+            const iconMap = { 'SUPPORTS': '✅', 'REFUTES': '❌', 'NOT ENOUGH INFO': '❓' };
+            document.getElementById('verdictIcon').textContent = iconMap[verdict] || '❓';
+            document.getElementById('verdictLabel').textContent = 'VERDICT';
+            document.getElementById('verdictText').textContent = verdict;
+
+            // Confidence gauge
+            const pct = Math.round(confidence * 100);
+            document.getElementById('gaugeValue').textContent = pct + '%';
+            const progress = document.getElementById('gaugeProgress');
+            const circumference = 2 * Math.PI * 34; // r=34
+            progress.style.strokeDasharray = circumference;
+            progress.style.strokeDashoffset = circumference - (circumference * confidence);
+            progress.style.stroke = getVerdictColor(verdict);
+
+            // Claim echo (show normalized claim if typos were corrected)
+            let claimHTML = `<strong>Claim:</strong> "${escapeHtml(data.claim)}"`;
+            if (data.normalized_claim && data.normalized_claim !== data.claim) {
+                claimHTML += `<div class="normalized-claim">🔄 Auto-corrected to: "${escapeHtml(data.normalized_claim)}"</div>`;
+            }
+            document.getElementById('claimEcho').innerHTML = claimHTML;
+
+            // --- Stats bar ---
+            document.getElementById('statsBar').innerHTML = `
+            <div class="stat-chip"><span>⏱️</span> <span class="stat-val">${processingTime.toFixed(0)}ms</span></div>
+            <div class="stat-chip"><span>🔗</span> <span class="stat-val">${chainLength} hop${chainLength !== 1 ? 's' : ''}</span></div>
+            <div class="stat-chip"><span>📄</span> <span class="stat-val">${chainNodes.length} evidence${chainNodes.length !== 1 ? 's' : ''}</span></div>
+            <div class="stat-chip"><span>🎯</span> <span class="stat-val">${pct}% confidence</span></div>
+        `;
+
+            // --- Evidence chain ---
+            document.getElementById('chainLenBadge').textContent = `${chainLength} hop${chainLength !== 1 ? 's' : ''}`;
+
+            let chainHTML = '';
+
+            // Start node (claim)
+            chainHTML += `
+            <div class="chain-node node-start">
+                <div class="chain-card">
+                    <div class="chain-card-header">
+                        <span class="hop-badge claim-badge">📋 Claim</span>
+                    </div>
+                    <div class="chain-card-text">"${escapeHtml(data.claim)}"</div>
+                </div>
+            </div>
+        `;
+
+            // Evidence nodes
+            chainNodes.forEach((node, i) => {
+                chainHTML += `
+                <div class="chain-node">
+                    <div class="chain-card">
+                        <div class="chain-card-header">
+                            <span class="hop-badge evidence-badge">🔍 Hop ${node.hop}</span>
+                            <span class="score-tag">score: ${node.score.toFixed(4)}</span>
+                        </div>
+                        <div class="chain-card-text">${escapeHtml(node.text)}</div>
+                        <div class="chain-card-meta">
+                            <div class="meta-item">
+                                <span class="meta-icon">🏷️</span>
+                                ${escapeHtml(node.doc_id)}
+                            </div>
+                            <div class="meta-item">
+                                <span class="meta-icon">🔎</span>
+                                Query: "${escapeHtml(node.query_used || 'N/A')}"
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            });
+
+            // End node (verdict)
+            chainHTML += `
+            <div class="chain-node node-end">
+                <div class="chain-card">
+                    <div class="chain-card-header">
+                        <span class="hop-badge verdict-badge">⚖️ Verdict</span>
+                    </div>
+                    <div class="chain-card-text" style="font-weight: 600; color: ${getVerdictColor(verdict)};">
+                        ${verdict} — ${pct}% confidence
+                    </div>
+                </div>
+            </div>
+        `;
+
+            document.getElementById('chainFlow').innerHTML = chainHTML;
+
+            // --- Probabilities ---
+            const probLabels = [
+                { key: 'SUPPORTS', label: 'Supports', barClass: 'supports-bar', color: '#10b981' },
+                { key: 'REFUTES', label: 'Refutes', barClass: 'refutes-bar', color: '#ef4444' },
+                { key: 'NOT ENOUGH INFO', label: 'Not Enough Info', barClass: 'nei-bar', color: '#f59e0b' },
+            ];
+
+            let probHTML = '';
+            probLabels.forEach(p => {
+                const val = probs[p.key] || 0;
+                const pctVal = (val * 100).toFixed(1);
+                probHTML += `
+                <div class="prob-row">
+                    <span class="prob-label" style="color: ${p.color}">${p.label}</span>
+                    <div class="prob-bar-track">
+                        <div class="prob-bar-fill ${p.barClass}" style="width: 0%"
+                            data-target="${pctVal}"></div>
+                    </div>
+                    <span class="prob-value">${pctVal}%</span>
+                </div>
+            `;
+            });
+            document.getElementById('probCard').innerHTML = probHTML;
+
+            // Animate bars
+            requestAnimationFrame(() => {
+                document.querySelectorAll('.prob-bar-fill').forEach(bar => {
+                    bar.style.width = bar.dataset.target + '%';
+                });
+            });
+
+            // --- Sub-claim Analysis ---
+            const subClaimResults = data.sub_claim_results || [];
+            const subclaimSection = document.getElementById('subclaimSection');
+            if (subClaimResults.length > 0) {
+                subclaimSection.style.display = 'block';
+                let scHTML = '';
+                subClaimResults.forEach(sc => {
+                    const scVerdict = sc.verdict || 'NOT ENOUGH INFO';
+                    const scConf = Math.round((sc.confidence || 0) * 100);
+                    const scText = sc.sub_claim || '';
+                    let vcls = 'nei';
+                    if (scVerdict === 'SUPPORTS') vcls = 'supports';
+                    else if (scVerdict === 'REFUTES') vcls = 'refutes';
+                    scHTML += `
+                    <div class="subclaim-card">
+                        <div class="subclaim-text">"${escapeHtml(scText)}"</div>
+                        <span class="subclaim-verdict ${vcls}">${scVerdict} (${scConf}%)</span>
+                    </div>
+                `;
+                });
+                document.getElementById('subclaimList').innerHTML = scHTML;
+            } else {
+                subclaimSection.style.display = 'none';
+            }
+
+            // --- Explanation ---
+            document.getElementById('explanationText').textContent = explanation;
+
+            // --- Hop Interconnection Graph ---
+            const hopGraphSection = document.getElementById('hopGraphSection');
+            if (chainNodes.length >= 2) {
+                hopGraphSection.classList.add('active');
+                let hopHTML = '';
+                // Claim node
+                hopHTML += `<div class="hop-node-card" style="border-color: rgba(6, 182, 212, 0.4); background: rgba(6, 182, 212, 0.08);">
+                    <div class="hop-n" style="color: var(--accent-cyan);">Claim</div>
+                    <div class="hop-entity">${escapeHtml(data.claim.substring(0, 40))}${data.claim.length > 40 ? '…' : ''}</div>
+                </div>`;
+                chainNodes.forEach((node, i) => {
+                    // Arrow between nodes
+                    hopHTML += `<div class="hop-arrow">→</div>`;
+                    // Find bridge entity (words in this doc_id not in claim)
+                    const bridge = node.query_used && node.query_used !== data.claim
+                        ? node.query_used.substring(0, 25) : '';
+                    hopHTML += `<div class="hop-node-card">
+                        <div class="hop-n">Hop ${node.hop}</div>
+                        <div class="hop-entity">${escapeHtml(node.doc_id || 'Doc ' + (i + 1))}</div>
+                        ${bridge ? `<div class="hop-bridge">🔗 query: "${escapeHtml(bridge)}"</div>` : ''}
+                    </div>`;
+                });
+                // Final verdict node
+                hopHTML += `<div class="hop-arrow">→</div>`;
+                hopHTML += `<div class="hop-node-card" style="border-color: ${getVerdictColor(verdict)}40; background: ${getVerdictColor(verdict)}12;">
+                    <div class="hop-n" style="color: ${getVerdictColor(verdict)};">Verdict</div>
+                    <div class="hop-entity" style="color: ${getVerdictColor(verdict)};">${verdict}</div>
+                </div>`;
+                document.getElementById('hopNodeVis').innerHTML = hopHTML;
+            } else {
+                hopGraphSection.classList.remove('active');
+            }
+
+            // Show results
+            resultsSection.classList.add('active');
+            resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // ===== Helpers =====
+        function getVerdictClass(v) {
+            if (v === 'SUPPORTS') return 'supports';
+            if (v === 'REFUTES') return 'refutes';
+            return 'nei';
+        }
+
+        function getVerdictColor(v) {
+            if (v === 'SUPPORTS') return '#34d399';
+            if (v === 'REFUTES') return '#f87171';
+            return '#fbbf24';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+    </script>
+
+</body>
+
+</html>
